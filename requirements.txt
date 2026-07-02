@@ -1,0 +1,14 @@
+numpy
+matplotlib
+czifile
+opencv-python
+scipy
+scikit-image
+tifffile
+tqdm
+aicspylibczi
+panda
+pandas
+seaborn
+scikit-learn
+tkinter
