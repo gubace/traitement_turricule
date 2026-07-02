@@ -1,0 +1,32 @@
+# Fichiers et dossiers à ignorer par Git
+csv_out
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Environnement virtuel
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Variables d'environnement
+.env
+
+# Outils de test
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Outils de qualité
+.mypy_cache/
+.ruff_cache/
+
+# Distribution
+build/
+dist/
+*.egg-info/

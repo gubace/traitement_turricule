@@ -11,4 +11,4 @@ panda
 pandas
 seaborn
 scikit-learn
-tkinter
+
