@@ -455,26 +455,26 @@ class SoilZoneAnalyzer:
 
         # Calculer toutes les zones en une seule passe
         zones = {
-            # Zone 1 : MO colonisée avec végétal (Rose + Vert + Bleu) - Priorité haute
-            'mo_colonized_vegetal': mo_mask & bacteria_mask & vegetal_mask,
+            # Zone 1 : MO colonisée avec végétal (Rose + Vert + Bleu)
+            'mo_bacteria_vegetal': mo_mask & bacteria_mask & vegetal_mask,
 
             # Zone 2 : Végétal + MO sans bactéries (Bleu + Rose, sans Vert)
-            'vegetal_mo_pure': vegetal_mask & mo_mask & not_bacteria,
+            'mo_vegetal_no_bacteria': vegetal_mask & mo_mask & not_bacteria,
 
             # Zone 3 : MO colonisée (Rose + Vert, sans végétal)
-            'mo_colonized': mo_mask & bacteria_mask & not_vegetal,
+            'mo_bacteria_no_vegetal': mo_mask & bacteria_mask & not_vegetal,
 
             # Zone 4 : Végétal colonisé (Bleu + Vert, sans MO)
-            'vegetal_colonised': vegetal_mask & bacteria_mask & not_mo,
+            'vegetal_bacteria_no_mo': vegetal_mask & bacteria_mask & not_mo,
             
             # Zone 5 : Végétal pur (Bleu seul, sans MO ni bactéries)
-            'vegetal_pure': vegetal_mask & not_bacteria & not_mo,
+            'vegetal_only': vegetal_mask & not_bacteria & not_mo,
             
             # Zone 6 : MO pure (Rose seul, sans vert ni végétal)
-            'mo_pure': mo_mask & not_bacteria & not_vegetal,
+            'mo_only': mo_mask & not_bacteria & not_vegetal,
             
             # Zone 7 : Bactéries "libres" (Vert sans MO ni végétal - rare)
-            'bacteria_free': bacteria_mask & not_mo & not_vegetal,
+            'bacteria_only': bacteria_mask & not_mo & not_vegetal,
             
             # Zone 8 : Fond (grandes zones vides/sombres sans signal - img.dark_mask)
             'background': vrai_fond,
@@ -692,7 +692,7 @@ class LocalZoneAnalyzer:
                 # Masque des pixels valides
                 valid_mask = ~(tile_background | tile_blur)
                 n_valid = np.count_nonzero(valid_mask)
-                valid_ratio = n_valid / valid_mask.size
+                valid_ratio = (n_valid / valid_mask.size)
 
                 tile_vegetal_mask = vegetal_mask_global[y_start:y_end, x_start:x_end]
                 tile_bacteria_mask = bacteria_mask_global[y_start:y_end, x_start:x_end]
@@ -724,7 +724,7 @@ class LocalZoneAnalyzer:
                     'tile_id': f"{i}_{j}",
                     'x_center': (x_start + x_end) // 2,
                     'y_center': (y_start + y_end) // 2,
-                    'valid_ratio': valid_ratio,
+                    'valid_ratio': valid_ratio, # on garde 3 chiffres
                 }
 
                 blue_valid, green_valid, magenta_valid = self._compute_intensity_metrics(
@@ -781,9 +781,9 @@ class LocalZoneAnalyzer:
         bacteria_valid_count = np.count_nonzero(tile_bacteria_mask & valid_mask)
         mo_valid_count = np.count_nonzero(tile_mo_mask & valid_mask)
 
-        metrics['vegetal_pct'] = (vegetal_valid_count / n_valid) * 100
-        metrics['bacteria_pct'] = (bacteria_valid_count / n_valid) * 100
-        metrics['mo_pct'] = (mo_valid_count / n_valid) * 100
+        metrics['vegetal_pct'] = ((vegetal_valid_count / n_valid) * 100)
+        metrics['bacteria_pct'] = ((bacteria_valid_count / n_valid) * 100)
+        metrics['mo_pct'] = ((mo_valid_count / n_valid) * 100)
 
         metrics['vegetal_nbpx'] = vegetal_valid_count
         metrics['bacteria_nbpx'] = bacteria_valid_count
@@ -792,10 +792,14 @@ class LocalZoneAnalyzer:
         blue_valid = tile_blue[valid_mask]
         green_valid = tile_green[valid_mask]
         magenta_valid = tile_magenta[valid_mask]
+
+        metrics['blue_total_intensity'] = int(np.sum(blue_valid))
+        metrics['green_total_intensity'] = int(np.sum(green_valid))
+        metrics['magenta_total_intensity'] = int(np.sum(magenta_valid))
         
-        metrics['blue_mean'] = np.mean(blue_valid)
-        metrics['green_mean'] = np.mean(green_valid)
-        metrics['magenta_mean'] = np.mean(magenta_valid)
+        metrics['blue_mean'] = (np.mean(blue_valid))
+        metrics['green_mean'] = (np.mean(green_valid))
+        metrics['magenta_mean'] = (np.mean(magenta_valid))
         
         metrics['blue_median'] = np.median(blue_valid)
         metrics['green_median'] = np.median(green_valid)
@@ -811,10 +815,12 @@ class LocalZoneAnalyzer:
         ]:
             if n_pixels > 0:
                 _, n_fragments = measure.label(tile_mask, connectivity=1, return_num=True)
-                metrics[f'{component_name}_fragment_count'] = n_fragments
-                metrics[f'{component_name}_fragment_mean_size'] = (n_pixels / n_fragments) * pixel_size**2
                 metrics[f'{component_name}_area_um2'] = n_pixels * pixel_size**2
+                metrics[f'{component_name}_fragment_count'] = n_fragments
+                metrics[f'{component_name}_fragment_mean_size'] = ((n_pixels / n_fragments) * pixel_size**2)
+                
             else:
+                metrics[f'{component_name}_area_um2'] = 0
                 metrics[f'{component_name}_fragment_count'] = 0
                 metrics[f'{component_name}_fragment_mean_size'] = 0
 
@@ -913,22 +919,24 @@ class LocalZoneAnalyzer:
     def _compute_composition_metrics(self, metrics, valid_mask, n_valid, y_start, y_end, x_start, x_end, pixel_size):
         pixel_area_um2 = pixel_size * pixel_size
         for zone_name, zone_mask in self.soil_analyzer.zones.items():
+            if zone_name in ['background','blur']:
+                continue
             tile_zone = zone_mask[y_start:y_end, x_start:x_end]
             zone_count = np.count_nonzero(tile_zone & valid_mask)
             metrics[f'zone_{zone_name}_pct'] = (zone_count / n_valid) * 100
             metrics[f'zone_{zone_name}_area_um2'] = zone_count * pixel_area_um2
 
-        metrics['total_bacteria_on_vegetal_pct'] = metrics.get('zone_mo_colonized_vegetal_pct', 0) + metrics.get('zone_vegetal_colonised_pct', 0)
-        metrics['total_bacteria_on_vegetal_area_um2'] = metrics.get('zone_mo_colonized_vegetal_area_um2', 0) + metrics.get('zone_vegetal_colonised_area_um2', 0)
+        metrics['total_bacteria_on_vegetal_pct'] = metrics.get('zone_mo_bacteria_vegetal_pct', 0) + metrics.get('zone_vegetal_bacteria_no_mo_pct', 0)
+        metrics['total_bacteria_on_vegetal_area_um2'] = metrics.get('zone_mo_bacteria_vegetal_area_um2', 0) + metrics.get('zone_vegetal_bacteria_no_mo_area_um2', 0)
 
-        metrics['total_bacteria_on_mo_pct'] = metrics.get('zone_mo_colonized_vegetal_pct', 0) + metrics.get('zone_mo_colonized_pct', 0)
-        metrics['total_bacteria_on_mo_area_um2'] = metrics.get('zone_mo_colonized_vegetal_area_um2', 0) + metrics.get('zone_mo_colonized_area_um2', 0)
+        metrics['total_bacteria_on_mo_pct'] = metrics.get('zone_mo_bacteria_vegetal_pct', 0) + metrics.get('zone_mo_bacteria_no_vegetal_pct', 0)
+        metrics['total_bacteria_on_mo_area_um2'] = metrics.get('zone_mo_bacteria_vegetal_area_um2', 0) + metrics.get('zone_mo_bacteria_no_vegetal_area_um2', 0)
 
-        metrics['vegetal_non_colonized_pct'] = metrics.get('zone_vegetal_pure_pct', 0) + metrics.get('zone_vegetal_mo_pure_pct', 0)
-        metrics['vegetal_non_colonized_area_um2'] = metrics.get('zone_vegetal_pure_area_um2', 0) + metrics.get('zone_vegetal_mo_pure_area_um2', 0)
+        metrics['vegetal_non_colonized_pct'] = metrics.get('zone_vegetal_only_pct', 0) + metrics.get('zone_mo_vegetal_no_bacteria_pct', 0)
+        metrics['vegetal_non_colonized_area_um2'] = metrics.get('zone_vegetal_only_area_um2', 0) + metrics.get('zone_mo_vegetal_no_bacteria_area_um2', 0)
 
-        metrics['mo_non_colonized_pct'] = metrics.get('zone_mo_pure_pct', 0) + metrics.get('zone_vegetal_mo_pure_pct', 0)
-        metrics['mo_non_colonized_area_um2'] = metrics.get('zone_mo_pure_area_um2', 0) + metrics.get('zone_vegetal_mo_pure_area_um2', 0)
+        metrics['mo_non_colonized_pct'] = metrics.get('zone_mo_only_pct', 0) + metrics.get('zone_mo_vegetal_no_bacteria_pct', 0)
+        metrics['mo_non_colonized_area_um2'] = metrics.get('zone_mo_only_area_um2', 0) + metrics.get('zone_mo_vegetal_no_bacteria_area_um2', 0)
 
         metrics['valid_area_um2'] = n_valid * pixel_area_um2 #surface de la tuile valide
 
@@ -1091,13 +1099,13 @@ def plot_zones_separate(analyzer, figsize=(18, 12)):
     
     # Configuration des couleurs et noms (10 zones)
     zone_config = {
-        'mo_colonized_vegetal': ('Violet', 'Purples', 'MO colonisée avec végétal (MO+Bact+Vég)'),
-        'vegetal_mo_pure': ('Orange', 'Oranges', 'Végétal + MO (sans bactéries)'),
-        'mo_colonized': ('Jaune', 'YlOrRd', 'MO colonisée (MO + Bactéries)'),
-        'vegetal_colonised': ('Cyan', 'BuGn', 'Végétal colonisé (Vég + Bactéries)'),
-        'vegetal_pure': ('Bleu', 'Blues', 'Végétal pur (sans colonisation)'),
-        'mo_pure': ('Rose', 'RdPu', 'MO pure (sans bactéries)'),
-        'bacteria_free': ('Vert', 'Greens', 'Bactéries libres'),
+        'mo_bacteria_vegetal': ('Violet', 'Purples', 'MO colonisée avec végétal (MO+Bact+Vég)'),
+        'mo_vegetal_no_bacteria': ('Orange', 'Oranges', 'Végétal + MO (sans bactéries)'),
+        'mo_bacteria_no_vegetal': ('Jaune', 'YlOrRd', 'MO colonisée (MO + Bactéries)'),
+        'vegetal_bacteria_no_mo': ('Cyan', 'BuGn', 'Végétal colonisé (Vég + Bactéries)'),
+        'vegetal_only': ('Bleu', 'Blues', 'Végétal pur (sans colonisation)'),
+        'mo_only': ('Rose', 'RdPu', 'MO pure (sans bactéries)'),
+        'bacteria_only': ('Vert', 'Greens', 'Bactéries libres'),
         'background': ('Noir', 'gray', 'Fond (zones vides)'),
         'blur': ('Gris', 'Greys', 'Zones floues'),
         'pores': ('Rouge', 'Reds', 'Pores (micro-structures)')
@@ -1158,13 +1166,13 @@ def plot_zones_combined(analyzer, mode='color_coded', show_contours=True, figsiz
         zone_map[analyzer.zones['background']] = 1     # Fond (zones vides)
         zone_map[analyzer.zones['blur']] = 2           # Zones floues (gris)
         zone_map[analyzer.zones['pores']] = 3          # Pores (micro-structures)
-        zone_map[analyzer.zones['bacteria_free']] = 4  # Bactéries libres (vert)
-        zone_map[analyzer.zones['mo_pure']] = 5        # MO pure (rose)
-        zone_map[analyzer.zones['vegetal_pure']] = 6   # Végétal pur (bleu)
-        zone_map[analyzer.zones['mo_colonized']] = 7   # MO colonisée (jaune)
-        zone_map[analyzer.zones['vegetal_colonised']] = 8  # Végétal colonisé (cyan/turquoise)
-        zone_map[analyzer.zones['vegetal_mo_pure']] = 9  # Végétal + MO (orange)
-        zone_map[analyzer.zones['mo_colonized_vegetal']] = 10  # MO+Bact+Vég (violet)
+        zone_map[analyzer.zones['bacteria_only']] = 4  # Bactéries libres (vert)
+        zone_map[analyzer.zones['mo_only']] = 5        # MO pure (rose)
+        zone_map[analyzer.zones['vegetal_only']] = 6   # Végétal pur (bleu)
+        zone_map[analyzer.zones['mo_bacteria_no_vegetal']] = 7   # MO colonisée (jaune)
+        zone_map[analyzer.zones['vegetal_bacteria_no_mo']] = 8  # Végétal colonisé (cyan/turquoise)
+        zone_map[analyzer.zones['mo_vegetal_no_bacteria']] = 9  # Végétal + MO (orange)
+        zone_map[analyzer.zones['mo_bacteria_vegetal']] = 10  # MO+Bact+Vég (violet)
         
         # Définir les couleurs (11 couleurs pour indices 0-10)
         colors = [
@@ -1251,45 +1259,45 @@ def plot_zones_combined(analyzer, mode='color_coded', show_contours=True, figsiz
         
         # MO+Bact+Vég en violet
         violet_overlay = np.zeros((h, w, 3))
-        violet_overlay[analyzer.zones['mo_colonized_vegetal'], 0] = 0.58   # R
-        violet_overlay[analyzer.zones['mo_colonized_vegetal'], 1] = 0.44  # G
-        violet_overlay[analyzer.zones['mo_colonized_vegetal'], 2] = 0.86   # B
-        overlay = overlay * (1 - alpha * analyzer.zones['mo_colonized_vegetal'][:,:,np.newaxis]) + \
+        violet_overlay[analyzer.zones['mo_bacteria_vegetal'], 0] = 0.58   # R
+        violet_overlay[analyzer.zones['mo_bacteria_vegetal'], 1] = 0.44  # G
+        violet_overlay[analyzer.zones['mo_bacteria_vegetal'], 2] = 0.86   # B
+        overlay = overlay * (1 - alpha * analyzer.zones['mo_bacteria_vegetal'][:,:,np.newaxis]) + \
                   violet_overlay * alpha
         
         # Végétal + MO (sans bactéries) en orange
         orange_overlay = np.zeros((h, w, 3))
-        orange_overlay[analyzer.zones['vegetal_mo_pure'], 0] = 1.0  # R 
-        orange_overlay[analyzer.zones['vegetal_mo_pure'], 1] = 0.55  # G 
-        orange_overlay[analyzer.zones['vegetal_mo_pure'], 2] = 0.0  # B 
-        overlay = overlay * (1 - alpha * analyzer.zones['vegetal_mo_pure'][:,:,np.newaxis]) + \
+        orange_overlay[analyzer.zones['mo_vegetal_no_bacteria'], 0] = 1.0  # R 
+        orange_overlay[analyzer.zones['mo_vegetal_no_bacteria'], 1] = 0.55  # G 
+        orange_overlay[analyzer.zones['mo_vegetal_no_bacteria'], 2] = 0.0  # B 
+        overlay = overlay * (1 - alpha * analyzer.zones['mo_vegetal_no_bacteria'][:,:,np.newaxis]) + \
                   orange_overlay * alpha
         
         # MO colonisée en jaune
         yellow_overlay = np.zeros((h, w, 3))
-        yellow_overlay[analyzer.zones['mo_colonized'], 0] = 1  # R
-        yellow_overlay[analyzer.zones['mo_colonized'], 1] = 1  # G
-        overlay = overlay * (1 - alpha * analyzer.zones['mo_colonized'][:,:,np.newaxis]) + \
+        yellow_overlay[analyzer.zones['mo_bacteria_no_vegetal'], 0] = 1  # R
+        yellow_overlay[analyzer.zones['mo_bacteria_no_vegetal'], 1] = 1  # G
+        overlay = overlay * (1 - alpha * analyzer.zones['mo_bacteria_no_vegetal'][:,:,np.newaxis]) + \
                   yellow_overlay * alpha
         
         # Végétal colonisé en turquoise
         cyan_overlay = np.zeros((h, w, 3))
-        cyan_overlay[analyzer.zones['vegetal_colonised'], 1] = 0.8  # G
-        cyan_overlay[analyzer.zones['vegetal_colonised'], 2] = 1.0  # B
-        overlay = overlay * (1 - alpha * analyzer.zones['vegetal_colonised'][:,:,np.newaxis]) + \
+        cyan_overlay[analyzer.zones['vegetal_bacteria_no_mo'], 1] = 0.8  # G
+        cyan_overlay[analyzer.zones['vegetal_bacteria_no_mo'], 2] = 1.0  # B
+        overlay = overlay * (1 - alpha * analyzer.zones['vegetal_bacteria_no_mo'][:,:,np.newaxis]) + \
                   cyan_overlay * alpha
         
         # Végétal pur en bleu
         blue_overlay = np.zeros((h, w, 3))
-        blue_overlay[analyzer.zones['vegetal_pure'], 2] = 1
-        overlay = overlay * (1 - alpha * analyzer.zones['vegetal_pure'][:,:,np.newaxis]) + \
+        blue_overlay[analyzer.zones['vegetal_only'], 2] = 1
+        overlay = overlay * (1 - alpha * analyzer.zones['vegetal_only'][:,:,np.newaxis]) + \
                   blue_overlay * alpha
         
         # MO pure en rose
         pink_overlay = np.zeros((h, w, 3))
-        pink_overlay[analyzer.zones['mo_pure'], 0] = 1  # R
-        pink_overlay[analyzer.zones['mo_pure'], 2] = 0.8  # B
-        overlay = overlay * (1 - alpha * analyzer.zones['mo_pure'][:,:,np.newaxis]) + \
+        pink_overlay[analyzer.zones['mo_only'], 0] = 1  # R
+        pink_overlay[analyzer.zones['mo_only'], 2] = 0.8  # B
+        overlay = overlay * (1 - alpha * analyzer.zones['mo_only'][:,:,np.newaxis]) + \
                   pink_overlay * alpha
         
         overlay = np.clip(overlay, 0, 1)
@@ -1365,12 +1373,12 @@ def plot_zones_comparison(analyzer, figsize=(20, 6)):
     ax2 = fig.add_subplot(gs[1])
     zone_map = np.zeros((h, w), dtype=np.uint8)
     zone_map[analyzer.zones['background']] = 1
-    zone_map[analyzer.zones['mo_pure']] = 2
-    zone_map[analyzer.zones['vegetal_pure']] = 3
-    zone_map[analyzer.zones['mo_colonized']] = 4
-    zone_map[analyzer.zones['vegetal_colonised']] = 5
-    zone_map[analyzer.zones['vegetal_mo_pure']] = 6
-    zone_map[analyzer.zones['mo_colonized_vegetal']] = 7
+    zone_map[analyzer.zones['mo_only']] = 2
+    zone_map[analyzer.zones['vegetal_only']] = 3
+    zone_map[analyzer.zones['mo_bacteria_no_vegetal']] = 4
+    zone_map[analyzer.zones['vegetal_bacteria_no_mo']] = 5
+    zone_map[analyzer.zones['mo_vegetal_no_bacteria']] = 6
+    zone_map[analyzer.zones['mo_bacteria_vegetal']] = 7
     
     colors = ['#000000', '#404040', '#FF1493', '#0000FF', '#FFD700', '#00CED1', '#FF8C00', '#9370DB']
     cmap = ListedColormap(colors)
@@ -1381,18 +1389,18 @@ def plot_zones_comparison(analyzer, figsize=(20, 6)):
     # 3. Masques combinés (zones principales)
     ax3 = fig.add_subplot(gs[2])
     mask_rgb = np.zeros((h, w, 3), dtype=np.float32)
-    mask_rgb[analyzer.zones['vegetal_pure'], 2] = 1  # Bleu
-    mask_rgb[analyzer.zones['vegetal_colonised'], 1] = 0.8  # Cyan
-    mask_rgb[analyzer.zones['vegetal_colonised'], 2] = 1.0
-    mask_rgb[analyzer.zones['mo_colonized'], 0] = 1  # Jaune
-    mask_rgb[analyzer.zones['mo_colonized'], 1] = 1
-    mask_rgb[analyzer.zones['vegetal_mo_pure'], 0] = 1.0  # Orange
-    mask_rgb[analyzer.zones['vegetal_mo_pure'], 1] = 0.55
-    mask_rgb[analyzer.zones['vegetal_mo_pure'], 2] = 0.0
-    mask_rgb[analyzer.zones['mo_colonized_vegetal'], 0] = 0.58  # Violet/Mauve
-    mask_rgb[analyzer.zones['mo_colonized_vegetal'], 1] = 0.44
-    mask_rgb[analyzer.zones['mo_colonized_vegetal'], 2] = 0.86
-    mask_rgb[analyzer.zones['mo_pure'], 0] = 1  # Rose
+    mask_rgb[analyzer.zones['vegetal_only'], 2] = 1  # Bleu
+    mask_rgb[analyzer.zones['vegetal_bacteria_no_mo'], 1] = 0.8  # Cyan
+    mask_rgb[analyzer.zones['vegetal_bacteria_no_mo'], 2] = 1.0
+    mask_rgb[analyzer.zones['mo_bacteria_no_vegetal'], 0] = 1  # Jaune
+    mask_rgb[analyzer.zones['mo_bacteria_no_vegetal'], 1] = 1
+    mask_rgb[analyzer.zones['mo_vegetal_no_bacteria'], 0] = 1.0  # Orange
+    mask_rgb[analyzer.zones['mo_vegetal_no_bacteria'], 1] = 0.55
+    mask_rgb[analyzer.zones['mo_vegetal_no_bacteria'], 2] = 0.0
+    mask_rgb[analyzer.zones['mo_bacteria_vegetal'], 0] = 0.58  # Violet/Mauve
+    mask_rgb[analyzer.zones['mo_bacteria_vegetal'], 1] = 0.44
+    mask_rgb[analyzer.zones['mo_bacteria_vegetal'], 2] = 0.86
+    mask_rgb[analyzer.zones['mo_only'], 0] = 1  # Rose
     ax3.imshow(mask_rgb)
     ax3.set_title('Masques superposés', fontsize=12, fontweight='bold')
     ax3.axis('off')
@@ -1402,7 +1410,7 @@ def plot_zones_comparison(analyzer, figsize=(20, 6)):
     total_pixels = h * w
     
     zone_names = ['MO+Bact+Vég', 'Vég+MO', 'MO colonisée', 'Vég colonisé', 'Végétal pur', 'MO pure', 'Fond']
-    zone_keys = ['mo_colonized_vegetal', 'vegetal_mo_pure', 'mo_colonized', 'vegetal_colonised', 'vegetal_pure', 'mo_pure', 'background']
+    zone_keys = ['mo_bacteria_vegetal', 'mo_vegetal_no_bacteria', 'mo_bacteria_no_vegetal', 'vegetal_bacteria_no_mo', 'vegetal_only', 'mo_only', 'background']
     zone_colors = ['#9370DB', '#FF8C00', '#FFD700', '#00CED1', '#0000FF', '#FF1493', '#404040']
     
     percentages = [

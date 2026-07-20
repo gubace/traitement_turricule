@@ -304,8 +304,8 @@ def analyze_batch_local_zones(
                 tile['filename'] = os.path.basename(filepath)
                 tile['timepoint'] = timepoint
                 tile['magnification'] = img.metadata['magnification']
-                tile['has_vegetal'] = img.metadata.get('has_vegetal', 'non_classifié')
-                tile['position'] = img.metadata.get('position', 'non_classifié')
+                tile['has_vegetal'] = img.metadata.get('has_vegetal', 'non_classifie')
+                tile['position'] = img.metadata.get('position', 'non_classifie')
                 tile['tile_size_um'] = tile_size_um
                 tile['image_format'] = Path(filepath).suffix.lower()
                 tile['folder_path'] = folder_path
@@ -324,7 +324,45 @@ def analyze_batch_local_zones(
         output_dir = os.path.dirname(output_csv_path)
         if output_dir:
             os.makedirs(output_dir, exist_ok=True)
-        df.to_csv(output_csv_path, index=False)
+
+        cols_to_round = [
+                        'valid_ratio', 'vegetal_pct', 'bacteria_pct', 'mo_pct',
+                        'blue_mean', 'green_mean', 'magenta_mean', 'blue_median', 'green_median',
+                        'magenta_median','vegetal_fragment_mean_size',
+                        'bacteria_fragment_mean_size', 'bacteria_area_um2',
+                        'mo_fragment_mean_size', 'mo_area_um2',
+                        'pores_mean_size', 'bacteria_near_pore_pct', 'mo_near_pore_pct',
+                        'vegetal_near_pore_pct', 'blue_mean_near_pore', 'green_mean_near_pore',
+                        'magenta_mean_near_pore', 'blue_cv', 'green_cv', 'magenta_cv',
+                        'pearson_green_magenta', 'pearson_green_blue', 'pearson_magenta_blue',
+                        'bacteria_mo_manders_m1', 'bacteria_mo_manders_m2',
+                        'bacteria_vegetal_manders_m1', 'bacteria_vegetal_manders_m2',
+                        'mo_vegetal_manders_m1', 'mo_vegetal_manders_m2', 'green_magenta_ratio',
+                        'green_blue_ratio', 'magenta_blue_ratio', 'haralick_homogeneity_green',
+                        'haralick_contrast_green', 'haralick_energy_green',
+                        'haralick_homogeneity_magenta', 'haralick_contrast_magenta',
+                        'haralick_energy_magenta', 'zone_mo_bacteria_vegetal_pct',
+                        'zone_mo_bacteria_vegetal_area_um2', 'zone_mo_vegetal_no_bacteria_pct',
+                        'zone_mo_vegetal_no_bacteria_area_um2',
+                        'zone_mo_bacteria_no_vegetal_pct',
+                        'zone_mo_bacteria_no_vegetal_area_um2',
+                        'zone_vegetal_bacteria_no_mo_pct',
+                        'zone_vegetal_bacteria_no_mo_area_um2', 'zone_vegetal_only_pct',
+                        'zone_vegetal_only_area_um2', 'zone_mo_only_pct',
+                        'zone_mo_only_area_um2', 'zone_bacteria_only_pct',
+                        'zone_bacteria_only_area_um2',
+                        'zone_pores_pct', 'zone_pores_area_um2',
+                        'total_bacteria_on_vegetal_pct', 'total_bacteria_on_vegetal_area_um2',
+                        'total_bacteria_on_mo_pct', 'total_bacteria_on_mo_area_um2',
+                        'vegetal_non_colonized_pct', 'vegetal_non_colonized_area_um2',
+                        'mo_non_colonized_pct', 'mo_non_colonized_area_um2', 'valid_area_um2',
+                        'vegetal_area_um2']
+        for col in cols_to_round:
+            if col in df.columns:
+                df[col] = df[col].round(3)
+        
+
+        df.to_csv(output_csv_path, index=False, sep = ';')
         if verbose:
             print(f"CSV exporté: {output_csv_path}")
 
@@ -435,8 +473,8 @@ def filter_df_zone_pct(df, metric = None , pct_low = 50, pct_high = 100, verbose
     return filtered_df
 
 def filter_df_position(df, position = 'bord', verbose = True):
-    if position not in ['bord', 'centre', 'non_classifié']:
-        print(f"⚠️ Position '{position}' invalide. Choisissez parmi 'bord', 'centre', 'non_classifié'.")
+    if position not in ['bord', 'centre', 'non_classifie']:
+        print(f"⚠️ Position '{position}' invalide. Choisissez parmi 'bord', 'centre', 'non_classifie'.")
         return df
     
     filtered_df = df[df['position'] == position]

@@ -199,12 +199,12 @@ class CZIImage:
                 self.metadata['position'] = 'bord' if position_code == 'B' else 'centre'
             else:
                 # Pattern non trouvé, marquer comme non classifié
-                self.metadata['has_vegetal'] = 'non_classifié'
-                self.metadata['position'] = 'non_classifié'
+                self.metadata['has_vegetal'] = 'non_classifie'
+                self.metadata['position'] = 'non_classifie'
         else:
             # Pas de filepath, marquer comme non classifié
-            self.metadata['has_vegetal'] = 'non_classifié'
-            self.metadata['position'] = 'non_classifié'
+            self.metadata['has_vegetal'] = 'non_classifie'
+            self.metadata['position'] = 'non_classifie'
         
         # Channels
         self.metadata['channels'] = ['Blue', 'Green', 'Magenta']
